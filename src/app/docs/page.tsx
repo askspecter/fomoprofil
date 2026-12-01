@@ -4,7 +4,7 @@ import { SITE } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Docs",
-  description: "How Dime tokenizes fomo.family profiles on Montra, the launchpad on Elysium.",
+  description: "How Vibz tokenizes fomo.family profiles and feeds on Montra, the launchpad on Elysium.",
 };
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {

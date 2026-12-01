@@ -12,7 +12,7 @@ import {
 } from "@rainbow-me/rainbowkit/wallets";
 import { elysiumChain } from "@/lib/chain";
 
-// Wallet connect — RainbowKit + wagmi v2. RainbowKit's modal gives MetaMask /
+// Wallet connect - RainbowKit + wagmi v2. RainbowKit's modal gives MetaMask /
 // Browser Wallet / Rainbow / WalletConnect. WalletConnect negotiates an
 // EVM-only (eip155) session, so multi-chain wallets connect on Elysium. The
 // chain's RPC is the Montra RPC, which wallets also use to send: Elysium takes
@@ -21,11 +21,11 @@ import { elysiumChain } from "@/lib/chain";
 // Stability depends on TWO things, both in place:
 //   1. next.config.js webpack aliases stub the Coinbase/Base account SDKs that
 //      wagmi's connector barrel eagerly imports.
-//   2. NO viem `overrides` in package.json — WalletConnect keeps its own nested
+//   2. NO viem `overrides` in package.json - WalletConnect keeps its own nested
 //      viem. Forcing a single viem broke WalletConnect and crashed the app.
 // And "@rainbow-me/rainbowkit/styles.css" is imported in layout.tsx.
 const wagmiConfig = getDefaultConfig({
-  appName: "Dime",
+  appName: "Vibz",
   projectId: process.env.NEXT_PUBLIC_WC_PROJECT_ID || "fomo_missing_wc_project_id",
   chains: [elysiumChain],
   transports: {
@@ -40,10 +40,10 @@ const wagmiConfig = getDefaultConfig({
   ],
 });
 
-// Holographic dark theme to match the Dime glass logo.
+// Cinematic monochrome dark theme to match the Vibz white monogram.
 const fomoTheme = darkTheme({
-  accentColor: "#a9b8ff",
-  accentColorForeground: "#0a0b16",
+  accentColor: "#f4f1ea",
+  accentColorForeground: "#0a0908",
   borderRadius: "large",
   overlayBlur: "small",
   fontStack: "system",

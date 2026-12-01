@@ -25,11 +25,13 @@ export function PriceChartV2({
   marketCapUsd,
   marketCapQuote,
   quoteSymbol = "HYPE",
+  graduated = false,
 }: {
   token: string;
   marketCapUsd?: number | null;
   marketCapQuote?: number | null;
   quoteSymbol?: string;
+  graduated?: boolean;
 }) {
   const [samples, setSamples] = useState<Sample[] | null>(null);
   const [range, setRange] = useState<(typeof RANGES)[number]["id"]>("1d");
@@ -49,7 +51,13 @@ export function PriceChartV2({
   }, [token]);
 
   const usd = marketCapUsd != null && marketCapUsd > 0;
-  const headline = usd ? fmtUsd(marketCapUsd as number) : marketCapQuote != null ? `${fmtNum(marketCapQuote)} ${quoteSymbol}` : "—";
+  const headline = usd
+    ? fmtUsd(marketCapUsd as number)
+    : marketCapQuote != null && marketCapQuote > 0
+      ? `${fmtNum(marketCapQuote)} ${quoteSymbol}`
+      : graduated
+        ? "Graduated"
+        : "N/A";
 
   const windowed = useMemo(() => {
     if (!samples) return [];
@@ -94,6 +102,10 @@ export function PriceChartV2({
 
       {samples === null ? (
         <div className="mt-4 h-44 animate-pulse rounded-xl bg-white/5" />
+      ) : graduated && windowed.length < 2 ? (
+        <div className="mt-4 flex h-44 items-center justify-center rounded-xl bg-white/5 px-6 text-center text-xs text-zinc-500">
+          This coin has graduated. Its chart fills in as it trades.
+        </div>
       ) : (
         <Chart points={windowed.map((s) => s.mc)} up={up} />
       )}

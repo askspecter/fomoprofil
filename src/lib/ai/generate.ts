@@ -2,7 +2,7 @@ import type AnthropicSDK from "@anthropic-ai/sdk";
 import { profilePackageSchema, type ProfilePackage } from "./schema";
 
 /**
- * Dime's profile-package generator.
+ * Vibz's profile-package generator.
  *
  * Turns a fomo.family profile (handle + optional display name / bio / vibe)
  * into a launch-ready PROFILE token package for a Montra launch on Elysium.
@@ -20,10 +20,10 @@ export interface ProfileSeed {
   vibe?: string;
 }
 
-const CREATIVE_RULES = `You are the creative engine of Dime, an app that tokenizes a person's fomo.family profile and launches it on Montra, the launchpad on Elysium (a Hyperliquid L2).
+const CREATIVE_RULES = `You are the creative engine of Vibz, an app that tokenizes a person's fomo.family profile and launches it on Montra, the launchpad on Elysium (a Hyperliquid L2).
 Given a fomo.family profile, design a COMPLETE, launch-ready PROFILE COIN package for that person.
 
-- name: the profile coin name — usually the person's display name or handle, catchy and human. Max 40 chars.
+- name: the profile coin name - usually the person's display name or handle, catchy and human. Max 40 chars.
 - ticker: 2-10 UPPERCASE chars derived from the handle (e.g. handle "brian.fomo" -> "BRIAN"). No spaces.
 - description: one punchy one-line hook that captures who this profile is.
 - bio: a short, fun profile bio/backstory (2-4 short paragraphs) that gives the profile identity. Write in third or first person, keep it flattering but grounded.

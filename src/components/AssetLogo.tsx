@@ -12,7 +12,7 @@ import { useState } from "react";
 const CRYPTO: Record<string, string> = {
   HYPE: "/hype.svg",
   ETH: "/eth.svg",
-  USDG: "/usdg.png", // Global Dollar — official green mark
+  USDG: "/usdg.png", // Global Dollar - official green mark
   USDC: "/usdc.svg",
 };
 

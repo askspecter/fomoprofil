@@ -1,12 +1,12 @@
-# 🫆 Dime — tokenize your fomo.family profile
+# 🫆 Vibz — tokenize your fomo.family profile or feed
 
-**Dime** turns a [fomo.family](https://fomo.family) profile into a token and launches it on
-**[Montra](https://montramarkets.xyz)** — the launchpad on **Elysium**, Kinetiq's Hyperliquid L2.
-Drop your handle, we draft your profile coin (name, ticker, bio, avatar, launch thread), you tune
-it, and deploy in one signed transaction. Non-custodial: every transaction is signed by your own
-wallet.
+**Vibz** turns a [fomo.family](https://fomo.family) **profile or feed** into a token and launches it
+on **[Montra](https://montramarkets.xyz)** — the launchpad on **Elysium**, Kinetiq's Hyperliquid L2.
+Drop your handle, pick what you're tokenizing (your profile or your feed), we draft the coin (name,
+ticker, bio, avatar, launch thread), you tune it, and deploy in one signed transaction.
+Non-custodial: every transaction is signed by your own wallet.
 
-> Dime is a third-party interface to the Montra protocol, not an official Montra, Kinetiq or
+> Vibz is a third-party interface to the Montra protocol, not an official Montra, Kinetiq or
 > fomo.family product. Not financial advice.
 
 ## ✨ What it does
@@ -29,7 +29,7 @@ wallet.
 ## 🧱 Architecture
 
 ```
-Frontend (Next.js, Dime UI)
+Frontend (Next.js, Vibz UI)
    → ProfileStudio (handle → drafted package → editable launch form)
    → DeployButton → Montra metadata upload → LaunchFactory.launch() → Uniswap v4 pool
    → Wallet (wagmi/viem, Elysium 99901, sends through the Montra RPC)
