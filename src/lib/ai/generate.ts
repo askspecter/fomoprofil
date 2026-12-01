@@ -5,7 +5,7 @@ import { profilePackageSchema, type ProfilePackage } from "./schema";
  * Dime's profile-package generator.
  *
  * Turns a fomo.family profile (handle + optional display name / bio / vibe)
- * into a launch-ready PROFILE token package for Pons v2.
+ * into a launch-ready PROFILE token package for a Montra launch on Elysium.
  *
  * Primary provider is the **Bankr LLM Gateway** (OpenAI-compatible
  * /v1/chat/completions at https://llm.bankr.bot). Anthropic (direct) stays as
@@ -20,7 +20,7 @@ export interface ProfileSeed {
   vibe?: string;
 }
 
-const CREATIVE_RULES = `You are the creative engine of Dime, an app that tokenizes a person's fomo.family profile and launches it on the Pons bonding curve (Robinhood Chain).
+const CREATIVE_RULES = `You are the creative engine of Dime, an app that tokenizes a person's fomo.family profile and launches it on Montra, the launchpad on Elysium (a Hyperliquid L2).
 Given a fomo.family profile, design a COMPLETE, launch-ready PROFILE COIN package for that person.
 
 - name: the profile coin name — usually the person's display name or handle, catchy and human. Max 40 chars.
@@ -30,9 +30,9 @@ Given a fomo.family profile, design a COMPLETE, launch-ready PROFILE COIN packag
 - vibes: 2-6 short personality/vibe tags (e.g. "builder", "degen", "artist", "shitposter").
 - xThread: a ready-to-post X thread announcing this person's profile coin; each entry <=280 chars, native crypto-Twitter voice, tasteful emoji.
 - avatarPrompts: 1-3 vivid image-generation prompts for the profile avatar (a clean, iconic character/portrait style).
-- recommendation: pick the v2 quote asset that best fits the profile:
-    * ETH   = the default fair-launch pairing; use it unless the profile clearly maps to an RWA theme.
-    * USDG/NVDA/AAPL/HOOD = RWA pairs; use when the person's identity maps to markets/stocks/finance.
+- recommendation: pick the quote asset that best fits the profile:
+    * HYPE = the default pairing; use it unless the profile clearly maps to the Kinetiq ecosystem.
+    * KNTQ = Kinetiq's token; use only when the person's identity is tied to Kinetiq or Elysium.
   Explain the choice briefly in rationale.
 - Write ALL copy in English. Keep ticker ASCII. Never promise financial returns or guaranteed price action.
 - Never use em-dashes or en-dashes (U+2014 / U+2013). Use commas, periods, or plain hyphens instead.
@@ -48,7 +48,7 @@ const JSON_SPEC = `Respond with ONLY a single JSON object (no markdown, no code 
   "xThread": string[],           // 3-6 items, each <= 280 chars
   "avatarPrompts": string[],     // 1-3 items
   "recommendation": {
-    "quoteAsset": "ETH" | "USDG" | "NVDA" | "AAPL" | "HOOD",
+    "quoteAsset": "HYPE" | "KNTQ",
     "rationale": string          // <= 400 chars
   }
 }`;

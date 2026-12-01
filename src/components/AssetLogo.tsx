@@ -10,6 +10,7 @@ import { useState } from "react";
 // Crypto marks are served locally from /public so they always render (no
 // dependency on a third-party icon CDN that can disappear).
 const CRYPTO: Record<string, string> = {
+  HYPE: "/hype.svg",
   ETH: "/eth.svg",
   USDG: "/usdg.png", // Global Dollar — official green mark
   USDC: "/usdc.svg",

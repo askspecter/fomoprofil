@@ -10,33 +10,46 @@ function env(name: string, fallback: string): string {
   return v && v.trim() ? v.trim() : fallback;
 }
 
-const DEFAULT_CHAIN_ID = 4663;
+const DEFAULT_CHAIN_ID = 99901;
 const parsedChainId = Number(env("NEXT_PUBLIC_CHAIN_ID", String(DEFAULT_CHAIN_ID)));
 const CHAIN_ID =
   Number.isInteger(parsedChainId) && parsedChainId > 0 ? parsedChainId : DEFAULT_CHAIN_ID;
 
-const RPC_URL = env("NEXT_PUBLIC_RPC_URL", "https://rpc.mainnet.chain.robinhood.com");
-const EXPLORER_URL = env("NEXT_PUBLIC_EXPLORER_URL", "https://robinhoodchain.blockscout.com");
+// The Montra RPC is the default on purpose: direct access to Elysium's sequencer
+// is limited, so a plain Elysium RPC cannot reliably send transactions. The
+// Montra RPC reads from Elysium nodes and forwards Montra launches, trades and
+// claims into Elysium's inbox on HyperEVM (https://montramarkets.xyz/docs/rpc).
+const RPC_URL = env("NEXT_PUBLIC_RPC_URL", "https://rpc.montramarkets.xyz");
+const EXPLORER_URL = env("NEXT_PUBLIC_EXPLORER_URL", "https://elysium.kinetiq.xyz/explorer");
 
 /**
- * Robinhood Chain - verified network parameters.
- *  - Chain ID: 4663
- *  - Native currency: ETH
- *  - L2 built on Arbitrum Orbit
+ * Elysium - Kinetiq's Hyperliquid L2 (Arbitrum Orbit, settles to HyperEVM).
+ *  - Chain ID: 99901
+ *  - Native currency: HYPE (18 decimals)
+ *  - Multicall3 at the canonical address
  *
- * Sources: robinhoodchain.wiki, Chainstack docs, MetaMask add-network guides.
+ * Sources: montramarkets.xyz/docs/elysium + /docs/rpc, chainlist, Quicknode.
  */
-export const robinhoodChain = defineChain({
+export const elysiumChain = defineChain({
   id: CHAIN_ID,
-  name: "Robinhood Chain",
-  nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+  name: "Elysium",
+  nativeCurrency: { name: "HYPE", symbol: "HYPE", decimals: 18 },
   rpcUrls: {
     default: { http: [RPC_URL] },
   },
   blockExplorers: {
-    default: { name: "Blockscout", url: EXPLORER_URL },
+    default: { name: "Elysium Explorer", url: EXPLORER_URL },
   },
+  contracts: {
+    multicall3: { address: "0xcA11bde05977b3631167028862bE2a173976CA11" },
+  },
+  // Read by RainbowKit for the network badge and chain switcher.
+  iconUrl: "/elysium.jpg",
+  iconBackground: "#0b1f24",
 });
+
+/** Path of the Elysium logo in /public. */
+export const ELYSIUM_LOGO = "/elysium.jpg";
 
 export const explorerUrl = EXPLORER_URL;
 
@@ -44,6 +57,16 @@ export function explorerTx(hash: string): string {
   return `${explorerUrl}/tx/${hash}`;
 }
 
+export function explorerAddress(address: string): string {
+  return `${explorerUrl}/address/${address}`;
+}
+
+/** A token's explorer page (the address page works on every explorer flavour). */
 export function explorerToken(address: string): string {
-  return `${explorerUrl}/token/${address}`;
+  return explorerAddress(address);
+}
+
+/** A token's own market page on Montra. */
+export function montraTokenUrl(address: string): string {
+  return `https://montramarkets.xyz/token/${address.toLowerCase()}`;
 }

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAddress, isAddress, parseAbi, recoverMessageAddress, type Address } from "viem";
 import { getKv } from "@/lib/kv";
-import { ponsClient } from "@/lib/pons/reader";
+import { montraClient } from "@/lib/montra/client";
 import { commentMessage, MAX_COMMENT_LEN, type TokenComment } from "@/lib/comments";
 
 export const runtime = "nodejs";
@@ -75,7 +75,7 @@ export async function POST(req: Request, { params }: { params: { address: string
 
   // 2) Holders only: the address must own a non-zero balance of the token.
   try {
-    const balance = (await ponsClient().readContract({
+    const balance = (await montraClient().readContract({
       address: getAddress(token),
       abi: erc20,
       functionName: "balanceOf",

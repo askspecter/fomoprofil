@@ -6,7 +6,7 @@ import { useAccount, useDisconnect } from "wagmi";
 import { Logo } from "./Logo";
 import { SITE } from "@/lib/site";
 
-// Acceptance is stored per wallet address (like Pons), so the gate reappears for
+// Acceptance is stored per wallet address (like Montra), so the gate reappears for
 // each new wallet.
 const keyFor = (address: string) => `fomo:accepted:v1:${address.toLowerCase()}`;
 

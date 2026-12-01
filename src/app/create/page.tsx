@@ -3,7 +3,7 @@ import { ProfileStudio } from "@/components/ProfileStudio";
 
 export const metadata: Metadata = {
   title: "Launch",
-  description: "Tokenize your fomo.family profile and launch it on the Pons bonding curve.",
+  description: "Tokenize your fomo.family profile and launch it on Montra, on Elysium.",
 };
 
 export default function CreatePage({ searchParams }: { searchParams: { handle?: string } }) {
@@ -15,8 +15,8 @@ export default function CreatePage({ searchParams }: { searchParams: { handle?: 
           Launch your <span className="grad-text">profile coin</span>
         </h1>
         <p className="mt-2 max-w-2xl text-sm text-zinc-600">
-          Detect it from your fomo.family handle, tune every field, then launch on the Pons bonding
-          curve. Your wallet signs the transaction. Nothing is custodied.
+          Detect it from your fomo.family handle, tune every field, then launch on Montra, on
+          Elysium. Your wallet signs the transaction. Nothing is custodied.
         </p>
       </div>
       <ProfileStudio initialHandle={initialHandle} />

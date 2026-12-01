@@ -3,23 +3,13 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { isAddress, zeroAddress, type Address } from "viem";
-import { CurveTradeWidget } from "@/components/CurveTradeWidget";
+import { isAddress, type Address } from "viem";
+import { PoolTradeWidget, type PoolInfo } from "@/components/PoolTradeWidget";
 import { PriceChartV2 } from "@/components/PriceChartV2";
 import { ClaimFees } from "@/components/ClaimFees";
 import { TokenComments } from "@/components/TokenComments";
-import { explorerToken, explorerUrl } from "@/lib/chain";
-
-interface CurveData {
-  quoteReserve: string;
-  tokenReserve: string;
-  sellableTokens: string;
-  feeBps: string;
-  creatorTaxBps: string;
-  progress: number;
-  graduated: boolean;
-  readyToGraduate: boolean;
-}
+import { explorerToken, montraTokenUrl } from "@/lib/chain";
+import { pipsLabel } from "@/lib/montra/registry";
 
 interface TokenData {
   token: string;
@@ -28,18 +18,21 @@ interface TokenData {
   decimals: number;
   logo: string;
   description: string;
-  deployer: string;
-  curveAddress: string;
-  pairToken: string;
-  phase: number;
-  phaseLabel: string;
-  creatorFeeRecipient: string;
-  priceEth: number | null;
-  marketCapEth: number | null;
+  creator: string;
+  feeRecipient: string;
+  feeRecipientKind: string | null;
+  quote: { address: Address; symbol: string; decimals: number; native: boolean; usd: number | null };
+  price: number | null;
   priceUsd: number | null;
+  marketCap: number | null;
   marketCapUsd: number | null;
-  totalSupply: string | null;
-  curve: CurveData | null;
+  holders: number | null;
+  totalFeePips: number;
+  buyFeePips: number;
+  stage: string;
+  stageLabel: string;
+  graduationProgress: number | null;
+  pool: PoolInfo & { poolId: `0x${string}`; lens: Address };
   error?: string;
 }
 
@@ -70,7 +63,7 @@ export default function ProfileCoinPage() {
       return;
     }
     let cancelled = false;
-    fetch(`/api/v2/token?address=${address}`, { cache: "no-store" })
+    fetch(`/api/montra/token?address=${address}`, { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
         if (cancelled) return;
@@ -102,8 +95,8 @@ export default function ProfileCoinPage() {
     );
   }
 
-  const onCurve = data.phase === 0 && data.curve && !data.curve.graduated;
-  const pairToken = (data.pairToken || zeroAddress) as Address;
+  const graduated = data.stage === "graduated";
+  const progress = data.graduationProgress ?? 0;
 
   return (
     <div className="mx-auto max-w-5xl px-4 pt-10 sm:pt-14">
@@ -122,8 +115,8 @@ export default function ProfileCoinPage() {
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-display text-2xl font-black text-zinc-900">{data.name}</h1>
               <span className="font-mono text-sm text-pink">${data.symbol}</span>
-              <span className="chip">{data.phaseLabel}</span>
-              {data.curve?.readyToGraduate && <span className="chip chip-accent">ready to graduate</span>}
+              <span className="chip">{data.stageLabel}</span>
+              <span className="chip">{pipsLabel(data.totalFeePips)} fee</span>
             </div>
             {data.description && <p className="mt-1 max-w-xl text-sm text-zinc-600">{data.description}</p>}
             <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-zinc-500">
@@ -138,26 +131,25 @@ export default function ProfileCoinPage() {
               <a href={explorerToken(data.token)} target="_blank" rel="noreferrer" className="hover:text-pink">
                 Explorer ↗
               </a>
-              <span>Creator {short(data.deployer)}</span>
-              {data.curveAddress && data.curveAddress !== zeroAddress && (
-                <a href={`${explorerUrl}/address/${data.curveAddress}`} target="_blank" rel="noreferrer" className="hover:text-pink">
-                  Curve {short(data.curveAddress)} ↗
-                </a>
-              )}
+              <a href={montraTokenUrl(data.token)} target="_blank" rel="noreferrer" className="hover:text-pink">
+                Montra ↗
+              </a>
+              <span>Creator {short(data.creator)}</span>
+              {data.holders != null && <span>{data.holders.toLocaleString()} holders</span>}
             </div>
           </div>
         </div>
 
-        {onCurve && data.curve && (
+        {!graduated && (
           <div className="mt-4">
             <div className="h-2 w-full overflow-hidden rounded-full bg-black/[0.06]">
               <div
                 className="h-full rounded-full bg-pink"
-                style={{ width: `${Math.min(100, Math.max(2, data.curve.progress * 100)).toFixed(0)}%` }}
+                style={{ width: `${Math.min(100, Math.max(2, progress * 100)).toFixed(0)}%` }}
               />
             </div>
             <div className="mt-1 text-right text-[11px] text-zinc-500">
-              {(data.curve.progress * 100).toFixed(1)}% to graduation
+              {(progress * 100).toFixed(1)}% to graduation
             </div>
           </div>
         )}
@@ -169,41 +161,29 @@ export default function ProfileCoinPage() {
           <PriceChartV2
             token={data.token}
             marketCapUsd={data.marketCapUsd}
-            marketCapEth={data.marketCapEth}
-            quoteSymbol={data.pairToken && data.pairToken !== zeroAddress ? "quote" : "ETH"}
+            marketCapQuote={data.marketCap}
+            quoteSymbol={data.quote.symbol}
           />
-          <ClaimFees pairToken={pairToken} creator={data.creatorFeeRecipient as Address} />
+          <ClaimFees
+            hook={data.pool.key.hooks}
+            lens={data.pool.lens}
+            poolId={data.pool.poolId}
+            recipient={data.feeRecipient}
+            recipientKind={data.feeRecipientKind}
+            token={data.token as Address}
+            quote={data.quote}
+          />
           <TokenComments token={data.token as `0x${string}`} symbol={data.symbol} />
         </div>
 
         <div className="space-y-6">
-          {onCurve && data.curve ? (
-            <CurveTradeWidget
-              curveAddress={data.curveAddress as Address}
-              token={data.token as Address}
-              symbol={data.symbol}
-              decimals={data.decimals}
-              pairToken={pairToken}
-              curve={{
-                quoteReserve: data.curve.quoteReserve,
-                tokenReserve: data.curve.tokenReserve,
-                sellableTokens: data.curve.sellableTokens,
-                feeBps: data.curve.feeBps,
-                creatorTaxBps: data.curve.creatorTaxBps,
-              }}
-            />
-          ) : (
-            <div className="card p-5 text-sm text-zinc-600">
-              <h2 className="text-sm font-medium text-zinc-700">Trading</h2>
-              <p className="mt-2">
-                This profile coin has graduated off the bonding curve. Trade it on the graduated
-                Uniswap V4 pool via the explorer.
-              </p>
-              <a href={explorerToken(data.token)} target="_blank" rel="noreferrer" className="btn-ghost mt-3 inline-flex">
-                View on explorer ↗
-              </a>
-            </div>
-          )}
+          <PoolTradeWidget
+            token={data.token as Address}
+            symbol={data.symbol}
+            quote={data.quote}
+            pool={data.pool}
+            buyFeePips={data.buyFeePips}
+          />
         </div>
       </div>
     </div>

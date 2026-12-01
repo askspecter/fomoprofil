@@ -6,13 +6,16 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-const KEY = "fomo:launches";
+// A fresh list for Elysium: records from the old Robinhood Chain (Pons) list point
+// at tokens on another chain, so they are not carried over.
+const KEY = "dime:montra:launches";
 
-/** A profile coin launched through Dime (always Pons). */
+/** A profile coin launched through Dime (always on Montra). */
 export interface LaunchRecord {
   token: string;
-  curve?: string;
-  version: "v2";
+  /** The Montra pool id (Uniswap v4). */
+  poolId?: string;
+  version: "montra";
   name: string;
   symbol: string;
   logo: string;
@@ -72,8 +75,8 @@ export async function POST(req: Request) {
 
   const record: LaunchRecord = {
     token: body.token,
-    curve: body.curve && isAddress(body.curve) ? body.curve : undefined,
-    version: "v2",
+    poolId: typeof body.poolId === "string" && /^0x[0-9a-fA-F]{64}$/.test(body.poolId) ? body.poolId : undefined,
+    version: "montra",
     name: String(body.name ?? "").slice(0, 80),
     symbol: String(body.symbol ?? "").slice(0, 16),
     logo: String(body.logo ?? "").slice(0, 2000),

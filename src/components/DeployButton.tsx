@@ -2,16 +2,17 @@
 
 import { useState } from "react";
 import { useAccount, usePublicClient, useSwitchChain, useWriteContract } from "wagmi";
-import { BaseError, ContractFunctionRevertedError, parseEventLogs, type Abi } from "viem";
-import { getStrategy, type LaunchInput } from "@/lib/pons";
+import { BaseError, ContractFunctionRevertedError, erc20Abi, parseEventLogs, type Abi } from "viem";
+import { prepareLaunch, type LaunchInput } from "@/lib/montra";
+import { launchFactoryAbi } from "@/lib/montra/abis";
+import { storeMontraMetadata } from "@/lib/montra/metadata";
 import { toOnchainLogo } from "@/lib/upload";
-import { v2TokenLaunchedEvent } from "@/lib/pons/abisV2";
-import { robinhoodChain, explorerTx } from "@/lib/chain";
+import { elysiumChain, explorerTx } from "@/lib/chain";
 
 /**
- * Deploy path (Pons v2 only): the v2 strategy prepares a plan, the user's wallet
- * signs writeContract, then we parse the receipt for the new token address and
- * record it to the profile feed.
+ * Deploy path (Montra): store the image + metadata with Montra, prepare the
+ * LaunchFactory.launch() call, let the user's wallet sign it, then parse the
+ * receipt's TokenLaunched event for the new token and record it to the feed.
  */
 export function DeployButton({
   input,
@@ -23,37 +24,33 @@ export function DeployButton({
   disabled?: boolean;
 }) {
   const { address, isConnected, chainId } = useAccount();
-  const publicClient = usePublicClient();
+  const publicClient = usePublicClient({ chainId: elysiumChain.id });
   const { switchChainAsync, isPending: switching } = useSwitchChain();
   const { writeContractAsync } = useWriteContract();
-  const [status, setStatus] = useState<"idle" | "preparing" | "signing" | "sent" | "error">("idle");
+  const [status, setStatus] = useState<"idle" | "preparing" | "approving" | "signing" | "sent" | "error">("idle");
   const [txHash, setTxHash] = useState<string | null>(null);
   const [tokenAddress, setTokenAddress] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
 
-  const strategy = getStrategy("v2");
-  const ready = strategy.info().ready;
-
-  async function recordLaunch(hash: `0x${string}`) {
+  async function recordLaunch(hash: `0x${string}`, logo: string) {
     try {
       if (!publicClient || !address) return;
-      const receipt = await publicClient.waitForTransactionReceipt({ hash });
-      const logs = parseEventLogs({ abi: [v2TokenLaunchedEvent], logs: receipt.logs });
-      const ev = logs.find((l) => (l.args as { token?: string })?.token);
-      const args = ev?.args as { token?: string; curve?: string } | undefined;
-      if (!args?.token) return;
-      setTokenAddress(args.token);
+      // Sends reach Elysium through its inbox, usually within 30 seconds.
+      const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 5 * 60_000 });
+      const [launched] = parseEventLogs({ abi: launchFactoryAbi, eventName: "TokenLaunched", logs: receipt.logs });
+      if (!launched?.args.token) return;
+      const { token, poolId } = launched.args;
+      setTokenAddress(token);
       await fetch("/api/launches", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          token: args.token,
-          curve: args.curve,
-          version: "v2",
+          token,
+          poolId,
           name: input.name,
           symbol: input.ticker,
-          logo: input.imageUri,
+          logo,
           handle,
           twitter: input.twitter,
           telegram: input.telegram,
@@ -85,27 +82,63 @@ export function DeployButton({
     setWarnings([]);
     if (!address) return;
     try {
-      if (chainId !== robinhoodChain.id) {
+      if (chainId !== elysiumChain.id) {
         try {
-          await switchChainAsync({ chainId: robinhoodChain.id });
+          await switchChainAsync({ chainId: elysiumChain.id });
         } catch {
           throw new Error(
-            `Your wallet must be on ${robinhoodChain.name} (chain ${robinhoodChain.id}). ` +
-              `Switch your wallet to this EVM chain (not Solana), then try again.`
+            `Your wallet must be on ${elysiumChain.name} (chain ${elysiumChain.id}). ` +
+              `Switch your wallet to Elysium, then try again.`,
           );
         }
       }
       setStatus("preparing");
-      // On-chain metadata must be short — a data-URI avatar makes the factory
-      // revert with MetadataTooLong(). Replace it with a short stored URL.
-      const onchainLogo = await toOnchainLogo(input.imageUri);
+
+      // The on-chain logo must be a short URL: a data-URI avatar would blow
+      // Montra's 8 KiB transaction cap. Store it, then hand it to Montra so the
+      // token gets an IPFS-pinned image + metadata document like any Montra launch.
+      const hostedLogo = await toOnchainLogo(input.imageUri);
+      const description = (input.description ?? "").slice(0, 500);
+      const stored = await storeMontraMetadata({
+        imageUrl: hostedLogo,
+        name: input.name,
+        symbol: input.ticker,
+        description,
+        website: input.website,
+        twitter: input.twitter,
+        telegram: input.telegram,
+      });
       const safeInput: LaunchInput = {
         ...input,
-        imageUri: onchainLogo,
-        description: (input.description ?? "").slice(0, 500),
+        imageUri: stored?.imageUri ?? hostedLogo,
+        metadataURI: stored?.metadataUri ?? "",
+        description,
       };
-      const plan = await strategy.prepareLaunch(safeInput, address);
+
+      const plan = await prepareLaunch(safeInput, address);
       setWarnings(plan.warnings);
+
+      // ERC-20 quote with a first buy: the factory pulls it, so approve first.
+      if (plan.approval && publicClient) {
+        const allowance = await publicClient.readContract({
+          address: plan.approval.token,
+          abi: erc20Abi,
+          functionName: "allowance",
+          args: [address, plan.approval.spender],
+        });
+        if (allowance < plan.approval.amount) {
+          setStatus("approving");
+          const approveHash = await writeContractAsync({
+            address: plan.approval.token,
+            abi: erc20Abi,
+            functionName: "approve",
+            args: [plan.approval.spender, plan.approval.amount],
+            chainId: elysiumChain.id,
+          });
+          await publicClient.waitForTransactionReceipt({ hash: approveHash, timeout: 5 * 60_000 });
+          setStatus("preparing");
+        }
+      }
 
       if (publicClient) {
         try {
@@ -129,11 +162,11 @@ export function DeployButton({
         functionName: plan.functionName,
         args: plan.args as unknown[],
         value: plan.value,
-        chainId: robinhoodChain.id,
+        chainId: elysiumChain.id,
       });
       setTxHash(hash);
       setStatus("sent");
-      void recordLaunch(hash);
+      void recordLaunch(hash, hostedLogo || safeInput.imageUri);
     } catch (err) {
       setStatus("error");
       setError(err instanceof Error ? err.message : "Transaction failed.");
@@ -151,15 +184,15 @@ export function DeployButton({
             Open your profile coin →
           </a>
         ) : (
-          <a href="/" className="btn-ghost w-full">
-            See it in the feed →
-          </a>
+          <p className="text-center text-xs text-zinc-500">
+            Landing on Elysium (usually under 30 seconds)…
+          </p>
         )}
       </div>
     );
   }
 
-  if (isConnected && chainId !== robinhoodChain.id) {
+  if (isConnected && chainId !== elysiumChain.id) {
     return (
       <div className="space-y-2">
         <button
@@ -167,29 +200,31 @@ export function DeployButton({
           disabled={switching}
           onClick={async () => {
             try {
-              await switchChainAsync({ chainId: robinhoodChain.id });
+              await switchChainAsync({ chainId: elysiumChain.id });
             } catch {
               /* user rejected or wallet still on another network */
             }
           }}
         >
-          {switching ? "Switching…" : "Switch to Robinhood"}
+          {switching ? "Switching…" : "Switch to Elysium"}
         </button>
         <p className="text-xs text-zinc-500">
-          This app runs on {robinhoodChain.name} (an EVM chain, not Solana). Switch to launch.
+          This app runs on {elysiumChain.name} (chain {elysiumChain.id}, gas in HYPE). Switch to launch.
         </p>
       </div>
     );
   }
 
-  const blocked = disabled || !ready || !isConnected;
-  const busy = status === "preparing" || status === "signing";
+  const blocked = disabled || !isConnected;
+  const busy = status === "preparing" || status === "signing" || status === "approving";
   const label =
     status === "preparing"
-      ? "Reading on-chain…"
-      : status === "signing"
-        ? "Sign in your wallet…"
-        : "Launch profile";
+      ? "Preparing launch…"
+      : status === "approving"
+        ? "Approve the first buy…"
+        : status === "signing"
+          ? "Sign in your wallet…"
+          : "Launch profile";
 
   return (
     <div className="space-y-2">
@@ -206,8 +241,7 @@ export function DeployButton({
         )}
         {label}
       </button>
-      {!ready && <p className="text-xs text-zinc-500">Launch is currently unavailable.</p>}
-      {!isConnected && ready && <p className="text-xs text-zinc-500">Connect your wallet to launch.</p>}
+      {!isConnected && <p className="text-xs text-zinc-500">Connect your wallet to launch.</p>}
       {error && <p className="whitespace-pre-wrap text-xs text-red-600">{error}</p>}
     </div>
   );

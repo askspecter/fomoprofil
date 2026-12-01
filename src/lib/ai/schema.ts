@@ -1,12 +1,12 @@
 import { z } from "zod";
 
 /** Quote assets the AI may recommend for a v2 profile launch. */
-export const quoteAssetSchema = z.enum(["ETH", "USDG", "NVDA", "AAPL", "HOOD"]);
+export const quoteAssetSchema = z.enum(["HYPE", "KNTQ"]);
 
 /**
  * The structured PROFILE token package the model must return. This is the
  * profile-coin equivalent of a launch package: it turns a fomo.family profile
- * into a name/ticker/bio/announcement suitable for a Pons v2 launch.
+ * into a name/ticker/bio/announcement suitable for a Montra launch.
  */
 export const profilePackageSchema = z.object({
   name: z.string().min(1).max(40),
@@ -69,7 +69,7 @@ export const profilePackageJsonSchema = {
       additionalProperties: false,
       required: ["quoteAsset", "rationale"],
       properties: {
-        quoteAsset: { type: "string", enum: ["ETH", "USDG", "NVDA", "AAPL", "HOOD"] },
+        quoteAsset: { type: "string", enum: ["HYPE", "KNTQ"] },
         rationale: { type: "string", description: "Why this quote asset fits the profile, max 400 chars" },
       },
     },

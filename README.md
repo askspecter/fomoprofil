@@ -1,24 +1,29 @@
 # 🫆 Dime — tokenize your fomo.family profile
 
 **Dime** turns a [fomo.family](https://fomo.family) profile into a token and launches it on
-**[Pons](https://ponsfamily.com)** — the launchpad on Robinhood Chain — using the **bonding
-curve**. Drop your handle, we draft your profile coin (name, ticker, bio, avatar, launch thread),
-you tune it, and deploy in one signed transaction. Non-custodial: every transaction is signed by
-your own wallet.
+**[Montra](https://montramarkets.xyz)** — the launchpad on **Elysium**, Kinetiq's Hyperliquid L2.
+Drop your handle, we draft your profile coin (name, ticker, bio, avatar, launch thread), you tune
+it, and deploy in one signed transaction. Non-custodial: every transaction is signed by your own
+wallet.
 
-> Dime is a third-party interface to the Pons protocol, not an official Pons or fomo.family
-> product. Not financial advice.
+> Dime is a third-party interface to the Montra protocol, not an official Montra, Kinetiq or
+> fomo.family product. Not financial advice.
 
 ## ✨ What it does
 
 - **Handle → profile coin:** paste your fomo.family handle and we draft a launch-ready package —
   name, ticker, one-line hook, profile lore, vibe tags, an X launch thread, and an avatar.
-- **Fair launch:** every profile launches on a Pons **bonding curve** that graduates to
-  Uniswap V4 (~4.2 ETH by default). Creators are paid in ETH.
-- **Paired assets:** pair against ETH, or an RWA quote (USDG, NVDA, AAPL, and more) — only assets the
-  factory has approved on-chain are offered.
-- **Trade on the curve:** buy/sell any profile coin from its page while it's on the curve.
-- **Creator fees:** claim curve fees credited to your wallet in the Pons fee escrow.
+- **One-transaction launch:** each profile launches in its own **Uniswap v4 pool** with the whole
+  supply locked as liquidity from block one. No bonding curve, no migration; graduation is a line
+  in the pool (~16.8× the opening price).
+- **Fee tiers:** pick a trading fee of 1%, 2%, 3%, 5% or 10%, an optional anti-snipe window, and
+  an optional first buy that lands inside the launch transaction.
+- **Paired assets:** native HYPE, or any quote Montra has enabled (KNTQ and more) — only pairs with
+  an enabled launch row on the factory are offered.
+- **Trade:** buy/sell any profile coin from its page through Montra's `LaunchRouter`, with
+  router-quoted estimates after every fee.
+- **Creator fees:** routed to the fomo.family profile's wallet (or to holders as rewards), claimed
+  from the coin's page via the pool's hook.
 - **Non-custodial:** `wagmi` + `viem` + RainbowKit; the user's wallet signs every transaction.
 
 ## 🧱 Architecture
@@ -26,20 +31,18 @@ your own wallet.
 ```
 Frontend (Next.js, Dime UI)
    → ProfileStudio (handle → drafted package → editable launch form)
-   → DeployButton → PonsAdapter → launchToken() → bonding curve → graduate to Uniswap V4
-   → Wallet (wagmi/viem, Robinhood Chain, non-custodial)
+   → DeployButton → Montra metadata upload → LaunchFactory.launch() → Uniswap v4 pool
+   → Wallet (wagmi/viem, Elysium 99901, sends through the Montra RPC)
 ```
 
 | Path | Contents |
 |---|---|
-| `src/lib/pons/` | Launch adapter, registry (verified addresses), ABIs, on-chain readers, curve quote math |
+| `src/lib/montra/` | Address book (registry), ABIs, launch adapter, metadata upload, public-API client |
 | `src/lib/ai/` | Profile-package generation, avatar image, deterministic SVG fallback, ticker check |
-| `src/lib/chain.ts` | Robinhood Chain definition (id 4663) |
-| `src/app/api/*` | `generate`, `launches`, `feed`, `upload`, `img`, and token endpoints |
-| `src/app/`, `src/components/` | Landing, launch studio, explore feed, profile-coin page, design system |
-
-The Pons launch engine, wallet setup, and on-chain readers are carried over from the proven Pons
-launch app; the profile-centric UI is built on top.
+| `src/lib/chain.ts` | Elysium chain definition (id 99901, HYPE) |
+| `src/app/api/montra/*` | `launch-options`, `token`, `token/chart`, `prices` |
+| `src/app/api/*` | `generate`, `launches`, `upload`, `img`, `fomo`, comments |
+| `src/app/`, `src/components/` | Landing, launch studio, explore, profile-coin page, design system |
 
 ## 🚀 Running
 
@@ -49,20 +52,20 @@ npm install
 npm run dev                  # http://localhost:3000
 ```
 
-Without a drafting key, drafting is disabled — users fill the launch fields by hand and upload an avatar;
-the on-chain launch still works. Image storage (KV/Upstash) powers avatar uploads and the explore
+Without a drafting key, drafting is disabled — users fill the launch fields by hand and upload an
+avatar; the on-chain launch still works. Image storage (KV/Upstash) powers avatar uploads and the
 feed; without it, on-chain reads still work.
 
 ## 🔑 Environment
 
-See [`.env.example`](./.env.example) for the full list: drafting provider keys, image storage (Vercel KV /
-Upstash), WalletConnect project id, and chain/explorer/contract overrides.
+See [`.env.example`](./.env.example): drafting provider keys, image storage (Vercel KV /
+Upstash), WalletConnect project id, and chain/explorer/Montra overrides.
 
 ## ⚠️ Notes
 
-- Pons is deployed but **unaudited**, and public launches are **whitelist-gated on-chain**. If a
-  wallet isn't whitelisted the launch reverts (only gas is spent). The studio checks `canLaunch()`
-  and warns before you sign.
+- Elysium takes transactions through its inbox on HyperEVM. The wallet's RPC is the
+  [Montra RPC](https://montramarkets.xyz/docs/rpc), which forwards Montra launches, trades and
+  claims; they usually land within 30 seconds. Gas is paid in HYPE.
 - Token symbols aren't unique on-chain; the ticker check is a collision **warning**, not a
   reservation.
 

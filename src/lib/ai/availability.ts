@@ -1,4 +1,4 @@
-import { explorerUrl } from "../chain";
+import { searchMontraTokens } from "../montra/api";
 
 export interface AvailabilityResult {
   ticker: string;
@@ -11,9 +11,9 @@ export interface AvailabilityResult {
  * Best-effort on-chain availability check for a ticker.
  *
  * Token symbols are NOT unique on an EVM chain - anyone can deploy "$DOGE".
- * So this is a collision *warning*, not a hard reservation: we query the
- * Blockscout token search on Robinhood Chain and report existing matches so
- * the creator can pick a less-crowded ticker.
+ * So this is a collision *warning*, not a hard reservation: we query Montra's
+ * token search on Elysium and report existing matches so the creator can pick
+ * a less-crowded ticker.
  */
 export async function checkTickerAvailability(ticker: string): Promise<AvailabilityResult> {
   const symbol = ticker.toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -26,26 +26,15 @@ export async function checkTickerAvailability(ticker: string): Promise<Availabil
   if (!symbol) return empty;
 
   try {
-    const res = await fetch(
-      `${explorerUrl}/api/v2/tokens?q=${encodeURIComponent(symbol)}&type=ERC-20`,
-      { headers: { accept: "application/json" }, cache: "no-store" }
-    );
-    if (!res.ok) return empty;
-
-    const data = (await res.json()) as { items?: Array<Record<string, unknown>> };
-    const items = data.items ?? [];
-    const matches = items
+    const tokens = await searchMontraTokens(symbol, 20);
+    const matches = tokens
       .filter((t) => String(t.symbol ?? "").toUpperCase() === symbol)
       .slice(0, 5)
-      .map((t) => ({
-        name: String(t.name ?? ""),
-        symbol: String(t.symbol ?? ""),
-        address: String(t.address ?? t.address_hash ?? ""),
-      }));
+      .map((t) => ({ name: t.name, symbol: t.symbol, address: t.address }));
 
     return { ...empty, taken: matches.length > 0, matches };
   } catch {
-    // Explorer unreachable → don't block the flow, just say we couldn't check.
-    return { ...empty, note: "Couldn't reach the explorer to check availability right now." };
+    // Montra's API unreachable → don't block the flow, just say we couldn't check.
+    return { ...empty, note: "Couldn't reach Montra to check availability right now." };
   }
 }

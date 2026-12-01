@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useAccount } from "wagmi";
 import { WalletButton } from "@/components/WalletButton";
-import { ClaimFees } from "@/components/ClaimFees";
+import { WalletFees } from "@/components/WalletFees";
 
 interface LaunchRecord {
   token: string;
@@ -54,7 +54,7 @@ export default function ProfilePage() {
         </div>
       ) : (
         <div className="mt-6 space-y-6">
-          <ClaimFees />
+          <WalletFees />
 
           <section className="card p-5">
             <h2 className="text-sm font-medium text-zinc-700">Your launches</h2>

@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SITE } from "@/lib/site";
-import { V2_GRADUATION_THRESHOLD_ETH } from "@/lib/pons";
 
 export const metadata: Metadata = {
   title: "Docs",
-  description: "How Dime tokenizes fomo.family profiles on the Pons bonding curve.",
+  description: "How Dime tokenizes fomo.family profiles on Montra, the launchpad on Elysium.",
 };
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -22,18 +21,18 @@ export default function DocsPage() {
     <div className="mx-auto max-w-3xl px-4 pt-10 sm:pt-14">
       <h1 className="font-display text-3xl font-black tracking-tight text-zinc-900 sm:text-4xl">Docs</h1>
       <p className="mt-2 text-sm text-zinc-600">
-        {SITE.name} turns a fomo.family profile into a token and launches it on the {SITE.poweredBy}
-        bonding curve, on {SITE.chain}. Everything is non-custodial.
+        {SITE.name} turns a fomo.family profile into a token and launches it on {SITE.poweredBy}, the
+        launchpad on {SITE.chain}. Everything is non-custodial.
       </p>
 
       <div className="mt-6 space-y-4">
         <Section title="What is a profile coin?">
           <p>
-            A profile coin is an ERC-20 that represents a fomo.family profile. It launches on a{" "}
-            {SITE.poweredBy} bonding curve holding the full supply. As people buy in, the curve
-            fills and the price rises along the curve; once it reaches its graduation threshold
-            (~{V2_GRADUATION_THRESHOLD_ETH} ETH by default) it auto-graduates into a permanently-locked
-            Uniswap V4 pool.
+            A profile coin is an ERC-20 that represents a fomo.family profile. It launches on{" "}
+            {SITE.poweredBy} in its own Uniswap v4 pool, with the whole supply locked in it as
+            liquidity from the first block. There is no bonding curve and nothing migrates: the pool
+            is the coin&apos;s market for life. Graduation is a line in the pool at about 16.8× the
+            opening price, shown as progress on the coin&apos;s page.
           </p>
         </Section>
 
@@ -42,44 +41,45 @@ export default function DocsPage() {
             <li>Enter your fomo.family handle (plus an optional name, bio and vibe).</li>
             <li>We draft a profile coin: name, ticker, one-line hook, lore, an X thread, and an avatar.</li>
             <li>Review and edit any field, upload your own avatar, and pick a paired asset.</li>
-            <li>Connect your wallet and sign one transaction. The profile launches on the curve.</li>
+            <li>Pick a trading fee (1% to 10%) and, if you like, an anti-snipe window and a first buy.</li>
+            <li>Connect your wallet on {SITE.chain} and sign one transaction. Token, pool and first buy land together.</li>
           </ol>
           <p>
             The launch is simulated on-chain before you sign, so a launch that would revert is caught
-            first (only gas is at risk).
+            first. Transactions reach {SITE.chain} through its inbox via the Montra RPC, usually
+            within 30 seconds. Gas is paid in HYPE.
           </p>
         </Section>
 
         <Section title="Paired assets">
           <p>
-            Profiles pair against native ETH by default. {SITE.poweredBy} also supports RWA quote
-            assets (such as USDG, NVDA, AAPL). Only assets the factory has approved on-chain are
-            offered, so a launch can never settle on an unsupported pairing.
+            Profiles pair against native HYPE by default. {SITE.poweredBy} also lists other quote
+            assets (such as KNTQ and tokenized stocks). Only pairs with an enabled launch tier on
+            the factory are offered, so a launch can never settle on an unsupported pairing.
           </p>
         </Section>
 
         <Section title="Trading and graduation">
           <p>
-            While a profile is on the curve you can buy and sell directly against it from its page.
-            Estimates assume zero snipe tax; a launch’s opening seconds may tax buys more, so raise
-            slippage if a trade reverts. After graduation, trading moves to the Uniswap V4 pool.
+            Buy and sell any profile coin from its page. Trades go through {SITE.poweredBy}&apos;s router
+            into the coin&apos;s pool, and the estimate is quoted by the router itself, after every fee.
+            If the creator chose an anti-snipe fee, buys in the first seconds pay more, falling to the
+            normal fee. The coin also trades on any Uniswap v4 router and on {SITE.poweredBy}.
           </p>
         </Section>
 
         <Section title="Creator fees">
           <p>
-            Curve fees accrue to the creator’s wallet in the {SITE.poweredBy} fee escrow and are
-            payable in ETH (plus the quote token for RWA pairs). Claim them from your profile page or
-            a coin’s page. Fees are credited after a sweep, so a zero balance doesn’t always mean zero
-            lifetime earnings.
+            Every trade pays the pool&apos;s fee in the quote asset. The creator side goes to the
+            fomo.family profile&apos;s wallet (or the launching wallet), which claims it from the
+            coin&apos;s page. A creator can instead pay it to the coin&apos;s holders as rewards.
           </p>
         </Section>
 
-        <Section title="Whitelist note">
+        <Section title="Getting on Elysium">
           <p>
-            {SITE.poweredBy} is deployed but unaudited, and public launches are whitelist-gated
-            on-chain. If your wallet isn’t whitelisted the launch will revert (only gas is spent). The
-            studio checks this up front and warns you before you sign.
+            {SITE.chain} is Kinetiq&apos;s Hyperliquid L2 (chain id 99901, gas in HYPE). Bridge HYPE in
+            from HyperEVM, then connect your wallet here; the app adds the network for you.
           </p>
         </Section>
 

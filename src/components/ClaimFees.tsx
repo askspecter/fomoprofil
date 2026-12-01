@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useAccount, usePublicClient, useWriteContract } from "wagmi";
-import { formatEther, zeroAddress, type Address } from "viem";
-import { v2FeeEscrowAbi } from "@/lib/pons/abisV2";
-import { PONS_V2 } from "@/lib/pons";
-import { explorerTx } from "@/lib/chain";
+import { formatUnits, type Address } from "viem";
+import { launchHookAbi, launchLensAbi } from "@/lib/montra/abis";
+import { HOLDERS } from "@/lib/montra/launch";
+import { elysiumChain, explorerTx } from "@/lib/chain";
 
 function short(a: string) {
   return `${a.slice(0, 6)}…${a.slice(-4)}`;
@@ -15,72 +15,75 @@ function eq(a?: string, b?: string) {
 }
 
 /**
- * Creator fee claiming (v2), Pons-style. Reads the CREATOR's claimable balance
- * in the fee escrow (native ETH, plus the quote asset when it isn't ETH) so the
- * amount is visible to everyone, and lets the creator withdraw. Escrow balances
- * are credited after a fee sweep, so a zero balance doesn't always mean zero
- * lifetime earnings.
+ * Creator fees (Montra). Every trade pays the pool's fee in the quote asset;
+ * the creator side accrues in the pool's hook. LaunchLens.creatorClaimable says
+ * what claim() would pay right now (swept tab + pending + the locked seed's
+ * unharvested LP fees), and only the pool's fee recipient can claim it.
  */
-export function ClaimFees({ pairToken, creator }: { pairToken?: Address; creator?: Address }) {
+export function ClaimFees({
+  hook,
+  lens,
+  poolId,
+  recipient,
+  recipientKind,
+  token,
+  quote,
+}: {
+  hook: Address;
+  lens: Address;
+  poolId: `0x${string}`;
+  recipient?: string;
+  recipientKind?: string | null;
+  token: Address;
+  quote: { symbol: string; decimals: number };
+}) {
   const { address, isConnected } = useAccount();
-  const publicClient = usePublicClient();
+  const publicClient = usePublicClient({ chainId: elysiumChain.id });
   const { writeContractAsync } = useWriteContract();
-  const [eth, setEth] = useState<bigint>(0n);
-  const [tokenBal, setTokenBal] = useState<bigint>(0n);
+  const [claimable, setClaimable] = useState<bigint>(0n);
   const [busy, setBusy] = useState(false);
   const [txHash, setTxHash] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const hasPairToken = !!pairToken && pairToken !== zeroAddress;
-  // Whose balance to display: the creator (so it's public), falling back to the
-  // connected wallet when no creator is known.
-  const subject = (creator && creator !== zeroAddress ? creator : address) as Address | undefined;
-  const isCreator = eq(address, creator) || (!creator && isConnected);
+  const toHolders = recipientKind === "holders" || eq(recipient, token) || eq(recipient, HOLDERS);
+  const isRecipient = eq(address, recipient);
 
   const load = useCallback(async () => {
-    if (!publicClient || !subject) return;
+    if (!publicClient) return;
     try {
-      const nativeBal = (await publicClient.readContract({
-        address: PONS_V2.feeEscrow,
-        abi: v2FeeEscrowAbi,
-        functionName: "balanceOf",
-        args: [subject],
-      })) as bigint;
-      setEth(nativeBal);
-      if (hasPairToken) {
-        const tb = (await publicClient.readContract({
-          address: PONS_V2.feeEscrow,
-          abi: v2FeeEscrowAbi,
-          functionName: "balanceOfToken",
-          args: [subject, pairToken as Address],
-        })) as bigint;
-        setTokenBal(tb);
-      }
+      const v = await publicClient.readContract({
+        address: lens,
+        abi: launchLensAbi,
+        functionName: "creatorClaimable",
+        args: [hook, poolId],
+      });
+      setClaimable(v);
     } catch {
       /* ignore read errors */
     }
-  }, [publicClient, subject, hasPairToken, pairToken]);
+  }, [publicClient, lens, hook, poolId]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  async function claim(kind: "eth" | "token") {
+  async function claim() {
+    if (!address) return;
     setError(null);
     setBusy(true);
     try {
-      const hash = await writeContractAsync(
-        kind === "eth"
-          ? { address: PONS_V2.feeEscrow, abi: v2FeeEscrowAbi, functionName: "claim" }
-          : {
-              address: PONS_V2.feeEscrow,
-              abi: v2FeeEscrowAbi,
-              functionName: "claimToken",
-              args: [pairToken as Address],
-            }
-      );
+      const hash = await writeContractAsync({
+        address: hook,
+        abi: launchHookAbi,
+        functionName: "claim",
+        args: [poolId, address],
+        chainId: elysiumChain.id,
+      });
       setTxHash(hash);
-      setTimeout(load, 3000);
+      publicClient
+        ?.waitForTransactionReceipt({ hash, timeout: 5 * 60_000 })
+        .catch(() => null)
+        .finally(load);
     } catch (err) {
       setError(err instanceof Error ? err.message.split("\n")[0] : "Claim failed.");
     } finally {
@@ -88,53 +91,39 @@ export function ClaimFees({ pairToken, creator }: { pairToken?: Address; creator
     }
   }
 
+  const amount = Number(formatUnits(claimable, quote.decimals));
+
   return (
     <section className="card p-5">
       <h2 className="text-sm font-medium text-zinc-700">Creator fees</h2>
       <p className="mt-1 text-xs text-zinc-500">
-        Withdraw fees credited to your wallet. Fees are credited after a sweep, so this can read zero even
-        when a launch has earned.
+        {toHolders
+          ? "This coin pays its creator fees to holders as rewards, streamed in the quote asset."
+          : "Every trade pays the pool's fee in the quote asset. The creator side builds up here until the fee recipient claims it."}
       </p>
 
-      <div className="mt-3 space-y-2">
-        <div className="flex items-center justify-between rounded-xl border border-ink-line p-3">
+      {!toHolders && (
+        <div className="mt-3 flex items-center justify-between rounded-xl border border-ink-line p-3">
           <div>
-            <div className="text-[10px] uppercase tracking-widest text-zinc-500">Claimable (ETH)</div>
-            <div className="font-mono text-lg">{Number(formatEther(eth)).toFixed(6)} ETH</div>
+            <div className="text-[10px] uppercase tracking-widest text-zinc-500">Claimable ({quote.symbol})</div>
+            <div className="font-mono text-lg">
+              {amount.toFixed(6)} {quote.symbol}
+            </div>
           </div>
-          <button
-            className="btn-brand"
-            disabled={!isCreator || busy || eth === 0n}
-            onClick={() => claim("eth")}
-          >
-            Claim
+          <button className="btn-brand" disabled={!isRecipient || busy || claimable === 0n} onClick={claim}>
+            {busy ? "Claiming…" : "Claim"}
           </button>
         </div>
+      )}
 
-        {hasPairToken && (
-          <div className="flex items-center justify-between rounded-xl border border-ink-line p-3">
-            <div>
-              <div className="text-[10px] uppercase tracking-widest text-zinc-500">Claimable (quote token)</div>
-              <div className="font-mono text-lg">{Number(formatEther(tokenBal)).toFixed(6)}</div>
-            </div>
-            <button
-              className="btn-brand"
-              disabled={!isCreator || busy || tokenBal === 0n}
-              onClick={() => claim("token")}
-            >
-              Claim
-            </button>
-          </div>
-        )}
-      </div>
-
-      {creator && creator !== zeroAddress && (
+      {recipient && !toHolders && (
         <p className="mt-2 text-xs text-zinc-500">
-          Payable to <span className="font-mono">{short(creator)}</span>.{" "}
-          {isCreator ? "This is your wallet." : "Connect that wallet to claim."}
+          Payable to <span className="font-mono">{short(recipient)}</span>
+          {recipientKind === "splitter" ? " (a fee splitter)" : ""}.{" "}
+          {isRecipient ? "This is your wallet." : "Connect that wallet to claim."}
         </p>
       )}
-      {!isConnected && <p className="mt-2 text-xs text-zinc-500">Connect your wallet to claim.</p>}
+      {!isConnected && !toHolders && <p className="mt-2 text-xs text-zinc-500">Connect your wallet to claim.</p>}
       {txHash && (
         <a className="mt-2 block text-xs text-pink" href={explorerTx(txHash)} target="_blank" rel="noreferrer">
           ✓ Claim sent. View on explorer

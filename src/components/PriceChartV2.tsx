@@ -17,18 +17,18 @@ const RANGES = [
 
 /**
  * Market-cap chart for a profile coin. The headline market cap comes from the
- * live curve read (always present); the line is built from lightweight samples
- * the server records over time, so it is fast and fills in as the coin trades.
+ * live token read; the line is built from Montra's indexer candles (15-minute
+ * closes × circulating supply), so it covers the coin's history from launch.
  */
 export function PriceChartV2({
   token,
   marketCapUsd,
-  marketCapEth,
-  quoteSymbol = "ETH",
+  marketCapQuote,
+  quoteSymbol = "HYPE",
 }: {
   token: string;
   marketCapUsd?: number | null;
-  marketCapEth?: number | null;
+  marketCapQuote?: number | null;
   quoteSymbol?: string;
 }) {
   const [samples, setSamples] = useState<Sample[] | null>(null);
@@ -37,7 +37,7 @@ export function PriceChartV2({
   useEffect(() => {
     let cancelled = false;
     const done = setTimeout(() => !cancelled && setSamples((s) => s ?? []), 6000);
-    fetch(`/api/v2/token/chart?address=${token}`, { cache: "no-store" })
+    fetch(`/api/montra/token/chart?address=${token}`, { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => !cancelled && setSamples(d.points ?? []))
       .catch(() => !cancelled && setSamples([]))
@@ -49,7 +49,7 @@ export function PriceChartV2({
   }, [token]);
 
   const usd = marketCapUsd != null && marketCapUsd > 0;
-  const headline = usd ? fmtUsd(marketCapUsd as number) : marketCapEth != null ? `${fmtNum(marketCapEth)} ${quoteSymbol}` : "—";
+  const headline = usd ? fmtUsd(marketCapUsd as number) : marketCapQuote != null ? `${fmtNum(marketCapQuote)} ${quoteSymbol}` : "—";
 
   const windowed = useMemo(() => {
     if (!samples) return [];

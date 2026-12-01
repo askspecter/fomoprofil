@@ -6,21 +6,25 @@ import { zeroAddress } from "viem";
 import { QuoteAssetSelect, type QuoteAsset } from "./QuoteAssetSelect";
 import { DeployButton } from "./DeployButton";
 import { uploadLogo } from "@/lib/upload";
-import { V2_GRADUATION_THRESHOLD_ETH } from "@/lib/pons";
-import type { LaunchInput } from "@/lib/pons";
+import { pipsLabel, windowLabel, type LaunchInput, type LaunchRow } from "@/lib/montra";
 
 interface LaunchOptions {
   launchFee: string;
-  canLaunch: boolean | null;
-  configs: { id: string }[];
-  quoteAssets: QuoteAsset[];
+  launchEnabled: boolean;
+  quoteAssets: (QuoteAsset & { decimals: number })[];
+  rows: LaunchRow[];
+  error?: string;
 }
 
-const ETH_ASSET: QuoteAsset = {
+const HYPE_ASSET: QuoteAsset & { decimals: number } = {
   asset: zeroAddress,
-  symbol: "ETH",
-  name: "Ether",
+  symbol: "HYPE",
+  name: "Hyperliquid",
+  decimals: 18,
 };
+
+/** Default fee tier for a profile coin: 2% of every trade. */
+const DEFAULT_FEE_PIPS = 20_000;
 
 /** Normalize a handle for display + ticker seeding. */
 function cleanHandle(raw: string): string {
@@ -54,7 +58,9 @@ export function ProfileStudio({ initialHandle = "" }: { initialHandle?: string }
   const [twitter, setTwitter] = useState("");
   const [website, setWebsite] = useState("");
   const [initialBuy, setInitialBuy] = useState("");
-  const [buyback, setBuyback] = useState(true);
+  const [feesToHolders, setFeesToHolders] = useState(false);
+  const [feePips, setFeePips] = useState<number>(DEFAULT_FEE_PIPS);
+  const [snipeWindow, setSnipeWindow] = useState<number>(0);
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -63,12 +69,11 @@ export function ProfileStudio({ initialHandle = "" }: { initialHandle?: string }
   const [pairToken, setPairToken] = useState<string>(zeroAddress);
 
   useEffect(() => {
-    const url = address ? `/api/v2/launch-options?address=${address}` : "/api/v2/launch-options";
-    fetch(url, { cache: "no-store" })
+    fetch("/api/montra/launch-options", { cache: "no-store" })
       .then((r) => r.json())
       .then((d: LaunchOptions) => setOptions(d))
       .catch(() => setOptions(null));
-  }, [address]);
+  }, []);
 
   // Prefilled via /create?handle=… (e.g. the Tokenize button on the leaderboard):
   // auto-detect the profile on first load.
@@ -77,11 +82,33 @@ export function ProfileStudio({ initialHandle = "" }: { initialHandle?: string }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const quoteAssets = useMemo<QuoteAsset[]>(() => {
+  const quoteAssets = useMemo(() => {
     const list = options?.quoteAssets ?? [];
-    if (list.length === 0) return [ETH_ASSET];
+    if (list.length === 0) return [HYPE_ASSET];
     return list;
   }, [options]);
+  const selectedQuote =
+    quoteAssets.find((q) => q.asset.toLowerCase() === pairToken.toLowerCase()) ?? quoteAssets[0];
+
+  // Rows for the chosen quote → the fee tiers and anti-snipe windows on offer.
+  const quoteRows = useMemo(
+    () => (options?.rows ?? []).filter((r) => r.quote.toLowerCase() === selectedQuote.asset.toLowerCase()),
+    [options, selectedQuote],
+  );
+  const feeTiers = useMemo(
+    () => Array.from(new Set(quoteRows.map((r) => r.totalFeePips))).sort((a, b) => a - b),
+    [quoteRows],
+  );
+  const activeFee = feeTiers.includes(feePips) ? feePips : feeTiers.includes(DEFAULT_FEE_PIPS) ? DEFAULT_FEE_PIPS : feeTiers[0];
+  const snipeWindows = useMemo(
+    () =>
+      Array.from(new Set(quoteRows.filter((r) => r.totalFeePips === activeFee).map((r) => r.earlyBuyFeeWindow))).sort(
+        (a, b) => a - b,
+      ),
+    [quoteRows, activeFee],
+  );
+  const activeWindow = snipeWindows.includes(snipeWindow) ? snipeWindow : snipeWindows[0] ?? 0;
+  const row = quoteRows.find((r) => r.totalFeePips === activeFee && r.earlyBuyFeeWindow === activeWindow);
 
   /**
    * Detect the real fomo.family profile behind the handle: prefill name, bio
@@ -144,27 +171,24 @@ export function ProfileStudio({ initialHandle = "" }: { initialHandle?: string }
     }
   }
 
-  const launchConfigId = options?.configs?.[0]?.id ? Number(options.configs[0].id) : 0;
-
   const launchInput: LaunchInput = {
-    version: "v2",
     name: name.trim() || cleanHandle(handle),
     ticker: ticker.trim().toUpperCase().replace(/[^A-Z0-9]/g, ""),
     description: description.trim(),
     imageUri: avatar,
     creatorFeeRecipient: feeWallet,
-    quoteAsset: "ETH",
-    pairToken: pairToken as `0x${string}`,
-    launchConfigId,
-    buybackEnabled: buyback,
-    initialBuyEth: initialBuy && Number(initialBuy) > 0 ? initialBuy : undefined,
+    feesToHolders,
+    configId: row?.id ?? 0,
+    quote: selectedQuote.asset as `0x${string}`,
+    quoteDecimals: selectedQuote.decimals,
+    initialBuy: initialBuy && Number(initialBuy) > 0 ? initialBuy : undefined,
     twitter: twitter.trim() || undefined,
     website: website.trim() || undefined,
   };
 
-  const isNativePair = pairToken.toLowerCase() === zeroAddress.toLowerCase();
-  const canDeploy = launchInput.ticker.length >= 2 && launchInput.name.length >= 1;
-  const feeEth = options?.launchFee ? Number(options.launchFee) / 1e18 : null;
+  const canDeploy =
+    launchInput.ticker.length >= 2 && launchInput.name.length >= 1 && !!row && options?.launchEnabled !== false;
+  const feeHype = options?.launchFee ? Number(options.launchFee) / 1e18 : null;
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr,0.9fr]">
@@ -283,8 +307,45 @@ export function ProfileStudio({ initialHandle = "" }: { initialHandle?: string }
         {/* Paired asset */}
         <label className="mt-4 block text-xs font-semibold text-zinc-500">Paired asset (quote)</label>
         <div className="mt-1">
-          <QuoteAssetSelect assets={quoteAssets} value={pairToken} onChange={setPairToken} />
+          <QuoteAssetSelect assets={quoteAssets} value={selectedQuote.asset} onChange={setPairToken} />
         </div>
+
+        {/* Fee tier */}
+        <label className="mt-4 block text-xs font-semibold text-zinc-500">Trading fee (every buy and sell)</label>
+        <div className="mt-1 flex flex-wrap gap-2">
+          {feeTiers.length === 0 && <span className="text-xs text-zinc-400">{options ? "No fee tiers open for this pair." : "Loading tiers…"}</span>}
+          {feeTiers.map((f) => (
+            <button
+              type="button"
+              key={f}
+              onClick={() => setFeePips(f)}
+              className={`chip cursor-pointer ${activeFee === f ? "border-pink text-pink" : ""}`}
+            >
+              {pipsLabel(f)}
+            </button>
+          ))}
+        </div>
+
+        {/* Anti-snipe */}
+        {snipeWindows.length > 1 && (
+          <>
+            <label className="mt-3 block text-xs font-semibold text-zinc-500">
+              Anti-snipe fee (buys pay 99% at launch, falling to the normal fee)
+            </label>
+            <div className="mt-1 flex flex-wrap gap-2">
+              {snipeWindows.map((w) => (
+                <button
+                  type="button"
+                  key={w}
+                  onClick={() => setSnipeWindow(w)}
+                  className={`chip cursor-pointer ${activeWindow === w ? "border-pink text-pink" : ""}`}
+                >
+                  {windowLabel(w)}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
 
         {/* Socials */}
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -298,41 +359,57 @@ export function ProfileStudio({ initialHandle = "" }: { initialHandle?: string }
           </div>
         </div>
 
-        {/* Initial buy + buyback */}
+        {/* First buy + fee route */}
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <div>
             <label className="block text-xs font-semibold text-zinc-500">
-              Initial buy {isNativePair ? "(ETH, optional)" : "(native only)"}
+              First buy ({selectedQuote.symbol}, optional)
             </label>
             <input
               value={initialBuy}
               onChange={(e) => setInitialBuy(e.target.value.replace(/[^0-9.]/g, ""))}
               placeholder="0.0"
               inputMode="decimal"
-              className="field mt-1 font-mono disabled:opacity-50"
-              disabled={!isNativePair}
+              className="field mt-1 font-mono"
             />
           </div>
           <label className="flex items-end gap-2 pb-2 text-sm text-zinc-600">
-            <input type="checkbox" checked={buyback} onChange={(e) => setBuyback(e.target.checked)} className="h-5 w-5 accent-pink" />
-            Enable protocol buybacks
+            <input
+              type="checkbox"
+              checked={feesToHolders}
+              onChange={(e) => setFeesToHolders(e.target.checked)}
+              className="h-5 w-5 accent-pink"
+            />
+            Pay creator fees to holders
           </label>
         </div>
 
         {/* Launch summary */}
         <div className="mt-4 space-y-1 rounded-xl border border-ink-line bg-white/50 p-3 text-xs text-zinc-500">
-          <div className="flex justify-between"><span>Launch model</span><span className="font-semibold text-zinc-700">Pons · bonding curve</span></div>
-          <div className="flex justify-between"><span>Graduates to</span><span className="text-zinc-700">Uniswap V4 (~{V2_GRADUATION_THRESHOLD_ETH} ETH)</span></div>
-          {feeWallet && (
+          <div className="flex justify-between"><span>Launch model</span><span className="font-semibold text-zinc-700">Montra · Uniswap v4 pool</span></div>
+          <div className="flex justify-between"><span>Liquidity</span><span className="text-zinc-700">Whole supply locked from block one</span></div>
+          <div className="flex justify-between"><span>Graduation</span><span className="text-zinc-700">~16.8× the opening price</span></div>
+          {activeFee != null && (
+            <div className="flex justify-between"><span>Trading fee</span><span className="text-zinc-700">{pipsLabel(activeFee)}</span></div>
+          )}
+          {feesToHolders ? (
+            <div className="flex justify-between"><span>Creator fees →</span><span className="text-zinc-700">Holders (rewards)</span></div>
+          ) : feeWallet && (
             <div className="flex justify-between">
               <span>Creator fees →</span>
               <span className="font-mono text-zinc-700">{feeWallet.slice(0, 6)}…{feeWallet.slice(-4)}</span>
             </div>
           )}
-          {feeEth !== null && <div className="flex justify-between"><span>Launch fee</span><span className="font-mono text-zinc-700">{feeEth} ETH</span></div>}
-          {options?.canLaunch === false && (
-            <div className="pt-1 text-amber-600">This wallet isn’t whitelisted for launches yet, so the launch would revert.</div>
+          {feeHype !== null && (
+            <div className="flex justify-between">
+              <span>Launch fee</span>
+              <span className="font-mono text-zinc-700">{feeHype === 0 ? "Free" : `${feeHype} HYPE`}</span>
+            </div>
           )}
+          {options?.launchEnabled === false && (
+            <div className="pt-1 text-amber-600">Montra has paused new launches for now.</div>
+          )}
+          {options?.error && <div className="pt-1 text-amber-600">{options.error}</div>}
         </div>
 
         <div className="mt-4">

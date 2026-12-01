@@ -15,7 +15,9 @@ interface LaunchItem {
 }
 
 interface McInfo {
-  eth: number;
+  /** Market cap in the coin's quote asset. */
+  quote: number;
+  quoteSymbol: string;
   usd: number | null;
 }
 
@@ -42,10 +44,11 @@ function fmtMc(m: McInfo): string {
     if (n >= 1e3) return `$${(n / 1e3).toFixed(1)}K`;
     return `$${n.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
   }
-  const e = m.eth;
-  if (e >= 1000) return `${(e / 1000).toFixed(1)}K ETH`;
-  if (e >= 1) return `${e.toFixed(2)} ETH`;
-  return `${e.toFixed(4).replace(/0+$/, "").replace(/\.$/, "")} ETH`;
+  const e = m.quote;
+  const sym = m.quoteSymbol || "HYPE";
+  if (e >= 1000) return `${(e / 1000).toFixed(1)}K ${sym}`;
+  if (e >= 1) return `${e.toFixed(2)} ${sym}`;
+  return `${e.toFixed(4).replace(/0+$/, "").replace(/\.$/, "")} ${sym}`;
 }
 
 /**
@@ -78,13 +81,16 @@ export function TokenFeed({ limit = 48 }: { limit?: number }) {
     let cancelled = false;
     const tokens = items.map((i) => i.token).join(",");
     const load = () =>
-      fetch(`/api/v2/prices?tokens=${tokens}`, { cache: "no-store" })
+      fetch(`/api/montra/prices?tokens=${tokens}`, { cache: "no-store" })
         .then((r) => r.json())
         .then((d) => {
           if (cancelled || !d.prices) return;
           const next: Record<string, McInfo> = {};
-          for (const [k, v] of Object.entries(d.prices as Record<string, { marketCapEth: number; marketCapUsd: number | null }>)) {
-            if (v && typeof v.marketCapEth === "number") next[k] = { eth: v.marketCapEth, usd: v.marketCapUsd ?? null };
+          const prices = d.prices as Record<string, { marketCap: number; marketCapUsd: number | null; quoteSymbol: string }>;
+          for (const [k, v] of Object.entries(prices)) {
+            if (v && typeof v.marketCap === "number") {
+              next[k] = { quote: v.marketCap, quoteSymbol: v.quoteSymbol, usd: v.marketCapUsd ?? null };
+            }
           }
           setMcaps(next);
         })
@@ -101,8 +107,9 @@ export function TokenFeed({ limit = 48 }: { limit?: number }) {
   const ranked = useMemo(() => {
     if (!items) return null;
     return [...items].sort((a, b) => {
-      const ma = mcaps[a.token.toLowerCase()]?.eth;
-      const mb = mcaps[b.token.toLowerCase()]?.eth;
+      // Rank by USD where priced (quotes differ), else by quote amount.
+      const ma = mcaps[a.token.toLowerCase()]?.usd ?? mcaps[a.token.toLowerCase()]?.quote;
+      const mb = mcaps[b.token.toLowerCase()]?.usd ?? mcaps[b.token.toLowerCase()]?.quote;
       if (ma != null && mb != null) return mb - ma;
       if (ma != null) return -1;
       if (mb != null) return 1;

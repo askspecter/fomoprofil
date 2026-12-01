@@ -4,13 +4,14 @@ export const SITE = {
   shortName: "Dime",
   tagline: "Tokenize your fomo.family profile.",
   description:
-    "Turn your fomo.family profile into a token. Dime drafts your profile coin and launches it on the Pons bonding curve on Robinhood Chain, non-custodial. Your wallet signs every transaction.",
+    "Turn your fomo.family profile into a token. Dime drafts your profile coin and launches it on Montra, the launchpad on Elysium: its own Uniswap v4 pool with liquidity locked from block one, non-custodial. Your wallet signs every transaction.",
   x: "https://x.com/dimedotfamily",
   xHandle: "@dimedotfamily",
   company: "Dime",
-  chain: "Robinhood Chain",
-  poweredBy: "Pons",
-  ponsUrl: "https://ponsfamily.com",
+  chain: "Elysium",
+  chainLogo: "/elysium.jpg",
+  poweredBy: "Montra",
+  montraUrl: "https://montramarkets.xyz",
   fomoUrl: "https://fomo.family",
 } as const;
 
